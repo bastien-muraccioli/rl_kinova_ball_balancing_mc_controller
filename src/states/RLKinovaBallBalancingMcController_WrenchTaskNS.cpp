@@ -20,7 +20,7 @@ bool RLKinovaBallBalancingMcController_WrenchTaskNS::run(mc_control::fsm::Contro
   auto & ctl = static_cast<RLKinovaBallBalancingMcController &>(ctl_);
   ctl.utilsClass.run_rl_state(ctl);
   ctl.wrenchTaskUpdate();
-  ctl.wrenchTask->targetWrench(ctl.wrenchTask_target);
+  ctl.wrenchTask->targetTorque(ctl.tau_d_dof);
   return false;
 }
 

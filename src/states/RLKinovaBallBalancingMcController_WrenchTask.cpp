@@ -9,8 +9,9 @@ void RLKinovaBallBalancingMcController_WrenchTask::start(mc_control::fsm::Contro
   auto & ctl = static_cast<RLKinovaBallBalancingMcController &>(ctl_);
   ctl.utilsClass.start_rl_state(ctl, "RL_State");
   ctl.solver().addTask(ctl.torqueJointTask);
-  // ctl.solver().addTask(ctl.wrenchTask);
-  ctl.solver().addTask(ctl.torqueCartesianTask_test);
+  // Same torque as the RL state (tau = tau_d satisfies both tasks): the two only differ when a constraint is active,
+  // the higher-weight WrenchTask then keeps the task-space part Jbar^T tau_d
+  ctl.solver().addTask(ctl.wrenchTask);
 }
 
 bool RLKinovaBallBalancingMcController_WrenchTask::run(mc_control::fsm::Controller & ctl_)
@@ -18,8 +19,8 @@ bool RLKinovaBallBalancingMcController_WrenchTask::run(mc_control::fsm::Controll
   auto & ctl = static_cast<RLKinovaBallBalancingMcController &>(ctl_);
   ctl.utilsClass.run_rl_state(ctl);
   ctl.torqueJointTask->setPosTarget(ctl.q_rl);
-  // ctl.wrenchTask->targetWrench(ctl.wrenchTask_target);
-  ctl.torqueCartesianTask_test->setTorqueFeedforward(ctl.tau_d);
+  ctl.wrenchTaskUpdate();
+  ctl.wrenchTask->targetTorque(ctl.tau_d_dof);
   return false;
 }
 
@@ -28,8 +29,7 @@ void RLKinovaBallBalancingMcController_WrenchTask::teardown(mc_control::fsm::Con
   auto & ctl = static_cast<RLKinovaBallBalancingMcController &>(ctl_);
   ctl.utilsClass.teardown_rl_state(ctl);
   ctl.solver().removeTask(ctl.torqueJointTask);
-  // ctl.solver().removeTask(ctl.wrenchTask);
-  ctl.solver().removeTask(ctl.torqueCartesianTask_test);
+  ctl.solver().removeTask(ctl.wrenchTask);
 }
 
 EXPORT_SINGLE_STATE("RLKinovaBallBalancingMcController_WrenchTask", RLKinovaBallBalancingMcController_WrenchTask)

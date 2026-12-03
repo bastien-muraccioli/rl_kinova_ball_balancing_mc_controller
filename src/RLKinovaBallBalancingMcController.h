@@ -2,8 +2,10 @@
 
 #include <mc_control/fsm/Controller.h>
 
+#include <mc_tasks/CartesianImpedanceTask.h>
 #include <mc_tasks/CompliantPostureTask.h>
-#include <mc_tasks/TorqueCartesianTask_test.h>
+#include <mc_tasks/OperationalSpaceTask.h>
+#include <mc_tasks/StaticWrenchTask.h>
 #include <mc_tasks/TorqueJointTask.h>
 #include <mc_tasks/WrenchTask.h>
 
@@ -23,6 +25,10 @@ struct RLKinovaBallBalancingMcController_DLLAPI RLKinovaBallBalancingMcControlle
   bool run() override;
   void reset(const mc_control::ControllerResetData & reset_data) override;
   void initializeRLObservation();
+  /** Compute the RL joint PD torque tau_d (and tau_d_dof, the same in RBDyn dof order) and the pose target:
+   *  - the wrench tasks take tau_d_dof as a joint torque target (targetTorque): WrenchTask applies Jbar^T tau_d and
+   *    StaticWrenchTask J^{+T} tau_d, with the Jacobian of the current solver update
+   *  - rlPoseTarget = FK(q_rl) of the Cartesian frame */
   void wrenchTaskUpdate();
 
   // Task
@@ -31,16 +37,21 @@ struct RLKinovaBallBalancingMcController_DLLAPI RLKinovaBallBalancingMcControlle
   const std::map<std::string, std::vector<double>> posture_init_default = {
       {"joint_1", {0}}, {"joint_2", {0.262}}, {"joint_3", {3.14}}, {"joint_4", {-2.269}},
       {"joint_5", {0}}, {"joint_6", {0.96}},  {"joint_7", {1.57}}};
+  // Cartesian tasks driven by the policy (all on cartesianFrameName)
+  std::string cartesianFrameName = "FT_sensor_mounting";
   std::shared_ptr<mc_tasks::WrenchTask> wrenchTask;
-  std::shared_ptr<mc_tasks::TorqueCartesianTask_test> torqueCartesianTask_test;
-  sva::ForceVecd wrenchTask_target;
+  std::shared_ptr<mc_tasks::StaticWrenchTask> staticWrenchTask;
+  std::shared_ptr<mc_tasks::OperationalSpaceTask> operationalSpaceTask;
+  std::shared_ptr<mc_tasks::CartesianImpedanceTask> cartesianImpedanceTask;
+  sva::PTransformd rlPoseTarget = sva::PTransformd::Identity(); // FK(q_rl) of cartesianFrameName
 
   int dofNumber = 0;
 
   // Public RL related variables
   Eigen::VectorXd q_rl;
   Eigen::VectorXd q_zero; // Reference joint positions
-  Eigen::VectorXd tau_d;
+  Eigen::VectorXd tau_d; // refJointOrder
+  Eigen::VectorXd tau_d_dof; // RBDyn dof order (target of the wrench tasks)
 
   Eigen::VectorXd currentObservation;
   Eigen::VectorXd currentAction; // Raw output from the policy
@@ -72,6 +83,8 @@ private:
   void addGui();
 
   void initializeRobot();
+  void initializeCartesianTasks();
+  void computeRLPoseTarget();
   void configRL();
   void initializeRLPolicy();
   void switchPolicy(int policyIndex); // Switch to a different policy at runtime

@@ -1,6 +1,7 @@
 #include "RLKinovaBallBalancingMcController.h"
 
 #include <mc_rtc/gui/Force.h>
+#include <RBDyn/FK.h>
 #include <RBDyn/MultiBodyConfig.h>
 #include <Eigen/src/Core/Matrix.h>
 
@@ -124,19 +125,72 @@ void RLKinovaBallBalancingMcController::initializeRobot()
   torqueJointTask->setStiffness(kp_);
   torqueJointTask->setDamping(kd_);
 
-  // Print all frame names:
-  mc_rtc::log::info("[RLKinovaBallBalancingMcController] Robot frames:");
-  for(const auto & frame : robot().frames())
-  {
-    mc_rtc::log::info("  - {}", frame);
-  }
-  std::string tool_frame = "FT_sensor_mounting";
-  wrenchTask = std::make_shared<mc_tasks::WrenchTask>(tool_frame, robots(), robot().robotIndex(), 500.0);
-  wrenchTask_target = sva::ForceVecd::Zero();
-
   compliantPostureTask = std::make_shared<mc_tasks::CompliantPostureTask>(solver(), robot().robotIndex(), 1, 1);
-  torqueCartesianTask_test =
-      std::make_shared<mc_tasks::TorqueCartesianTask_test>(solver(), tool_frame, robot().robotIndex(), 0.0, 500.0);
+  initializeCartesianTasks();
+}
+
+void RLKinovaBallBalancingMcController::initializeCartesianTasks()
+{
+  const auto c = config_("cartesian_tasks", mc_rtc::Configuration{});
+  c("frame", cartesianFrameName); // keeps the default if absent
+  if(!robot().hasFrame(cartesianFrameName))
+  {
+    mc_rtc::log::error_and_throw("[RLKinovaBallBalancingMcController] Frame {} not found in robot {}",
+                                 cartesianFrameName, robot().name());
+  }
+  const auto & frame = robot().frame(cartesianFrameName);
+  const double weight = c("weight", 500.0);
+  // Same convention as the RL state: the policy torque has no gravity term, so no Cartesian gravity compensation
+  const bool compensateGravity = c("compensateGravity", false);
+
+  // Projections of the RL joint torque tau_d
+  wrenchTask = std::make_shared<mc_tasks::WrenchTask>(frame, weight);
+  staticWrenchTask = std::make_shared<mc_tasks::StaticWrenchTask>(frame, weight);
+
+  // Cartesian pose tracking of FK(q_rl), gains: {angular, linear}
+  auto gains = [](const mc_rtc::Configuration & cfg, const std::string & key, double angular, double linear)
+  {
+    if(cfg.has(key))
+    {
+      cfg(key)("angular", angular);
+      cfg(key)("linear", linear);
+    }
+    Eigen::Vector6d g;
+    g << Eigen::Vector3d::Constant(angular), Eigen::Vector3d::Constant(linear);
+    return g;
+  };
+  {
+    const auto osc = c("OperationalSpaceTask", mc_rtc::Configuration{});
+    operationalSpaceTask = std::make_shared<mc_tasks::OperationalSpaceTask>(solver(), frame, 100.0, weight);
+    operationalSpaceTask->setStiffness(gains(osc, "stiffness", 100.0, 100.0));
+    operationalSpaceTask->setDamping(gains(osc, "damping", 20.0, 20.0));
+    operationalSpaceTask->setCompensateGravity(compensateGravity);
+  }
+  {
+    const auto ci = c("CartesianImpedanceTask", mc_rtc::Configuration{});
+    cartesianImpedanceTask = std::make_shared<mc_tasks::CartesianImpedanceTask>(frame, 100.0, weight);
+    cartesianImpedanceTask->setStiffness(gains(ci, "stiffness", 20.0, 500.0));
+    cartesianImpedanceTask->setDamping(gains(ci, "damping", 3.0, 45.0));
+    cartesianImpedanceTask->setCompensateGravity(compensateGravity);
+  }
+  rlPoseTarget = frame.position();
+}
+
+void RLKinovaBallBalancingMcController::computeRLPoseTarget()
+{
+  // Forward kinematics of the policy joint target on a copy of the configuration
+  const auto & frame = robot().frame(cartesianFrameName);
+  rbd::MultiBodyConfig mbc = robot().mbc();
+  for(size_t i = 0; i < jointNames_.size(); ++i)
+  {
+    auto & q = mbc.q[static_cast<size_t>(robot().jointIndexByName(jointNames_[i]))];
+    if(!q.empty())
+    {
+      q[0] = q_rl(static_cast<Eigen::Index>(i));
+    }
+  }
+  rbd::forwardKinematics(robot().mb(), mbc);
+  rlPoseTarget = frame.X_b_f() * mbc.bodyPosW[frame.bodyMbcIndex()];
 }
 
 void RLKinovaBallBalancingMcController::initializeRLPolicy()
@@ -326,6 +380,7 @@ void RLKinovaBallBalancingMcController::addLog()
   logger().addLogEntry("RLKinovaBallBalancingMcController_RL_currentAction", [this]() { return currentAction; });
   logger().addLogEntry("RLKinovaBallBalancingMcController_RL_tau", [this]() { return tau_rl_; });
   logger().addLogEntry("RLKinovaBallBalancingMcController_tau_d", [this]() { return tau_d; });
+  logger().addLogEntry("RLKinovaBallBalancingMcController_rlPoseTarget", [this]() { return rlPoseTarget; });
 
   // Controller state variables
   logger().addLogEntry("RLKinovaBallBalancingMcController_useQP", [this]() { return useQP; });
@@ -480,14 +535,16 @@ void RLKinovaBallBalancingMcController::wrenchTaskUpdate()
 {
   auto & real_robot = realRobot(robots()[0].name());
   tau_d = Eigen::VectorXd::Zero(dofNumber);
+  tau_d_dof = Eigen::VectorXd::Zero(robot().mb().nrDof());
   int i = 0;
   for(const auto & joint_name : jointNames_)
   {
-    double q = real_robot.mbc().q[robot().jointIndexByName(joint_name)][0];
-    double q_dot = real_robot.mbc().alpha[robot().jointIndexByName(joint_name)][0];
+    const auto jIdx = static_cast<int>(robot().jointIndexByName(joint_name));
+    double q = real_robot.mbc().q[static_cast<size_t>(jIdx)][0];
+    double q_dot = real_robot.mbc().alpha[static_cast<size_t>(jIdx)][0];
     tau_d(i) = kp_(i) * (q_rl(i) - q) - kd_(i) * q_dot;
+    tau_d_dof(robot().mb().jointPosInDof(jIdx)) = tau_d(i);
     i++;
   }
-  Eigen::Vector6d wrenchVec = wrenchTask->dynamicJacobianTranspose() * tau_d;
-  wrenchTask_target = sva::ForceVecd(wrenchVec.head<3>(), wrenchVec.tail<3>());
+  computeRLPoseTarget();
 }

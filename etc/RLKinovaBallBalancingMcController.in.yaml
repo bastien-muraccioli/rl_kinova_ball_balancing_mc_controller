@@ -57,11 +57,32 @@ transitions:
 - [RLKinovaBallBalancingMcController_WrenchTask, OK, RLKinovaBallBalancingMcController_Initial, Strict]
 - [RLKinovaBallBalancingMcController_Initial, WrenchTaskNS, RLKinovaBallBalancingMcController_WrenchTaskNS, Strict]
 - [RLKinovaBallBalancingMcController_WrenchTaskNS, OK, RLKinovaBallBalancingMcController_Initial, Strict]
+- [RLKinovaBallBalancingMcController_Initial, StaticWrenchTaskNS, RLKinovaBallBalancingMcController_StaticWrenchTaskNS, Strict]
+- [RLKinovaBallBalancingMcController_StaticWrenchTaskNS, OK, RLKinovaBallBalancingMcController_Initial, Strict]
+- [RLKinovaBallBalancingMcController_Initial, OSC, RLKinovaBallBalancingMcController_OSC, Strict]
+- [RLKinovaBallBalancingMcController_OSC, OK, RLKinovaBallBalancingMcController_Initial, Strict]
+- [RLKinovaBallBalancingMcController_Initial, CartesianImpedance, RLKinovaBallBalancingMcController_CartesianImpedance, Strict]
+- [RLKinovaBallBalancingMcController_CartesianImpedance, OK, RLKinovaBallBalancingMcController_Initial, Strict]
 # Initial state
-init: RLKinovaBallBalancingMcController_Initial
-# init: RLKinovaBallBalancingMcController_RLWithoutQP
+# init: RLKinovaBallBalancingMcController_Initial
+init: RLKinovaBallBalancingMcController_RLWithoutQP
 
-policy_path: ["CalibAnd.onnx"]  # Path to the RL policy file(s)
+# Cartesian tasks driven by the policy
+#  - WrenchTaskNS / StaticWrenchTaskNS: apply Jbar^T tau_d / J^{+T} tau_d, tau_d = kp (q_rl - q) - kd qdot
+#  - OSC / CartesianImpedance: track FK(q_rl) of the frame with their own Cartesian gains
+cartesian_tasks:
+  frame: FT_sensor_mounting
+  weight: 500.0
+  # The RL torque has no gravity term (TorqueJointTask gravity compensation is off in the RL state)
+  compensateGravity: false
+  OperationalSpaceTask: # gains in acceleration units (multiplied by the Cartesian inertia)
+    stiffness: {angular: 100.0, linear: 100.0}
+    damping: {angular: 20.0, linear: 20.0}
+  CartesianImpedanceTask: # gains in N/m, Nm/rad
+    stiffness: {angular: 20.0, linear: 500.0}
+    damping: {angular: 3.0, linear: 45.0}
+
+policy_path: ["noCalibButWork.onnx"]  # Path to the RL policy file(s)
 default_policy_index: 0 # Index of the default policy to use
 policies:
     # index 0 :
