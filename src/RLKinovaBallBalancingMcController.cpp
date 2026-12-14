@@ -1,4 +1,5 @@
 #include "RLKinovaBallBalancingMcController.h"
+#include <filesystem>
 
 #include <mc_rtc/gui/Force.h>
 #include <RBDyn/FK.h>
@@ -474,8 +475,23 @@ void RLKinovaBallBalancingMcController::configRL()
   mc_rtc::log::info("Loading RL policy [{}]: {}", currentPolicyIndex, policyPaths_[currentPolicyIndex]);
   try
   {
-    rlPolicy = std::make_unique<RLPolicyInterface>(policyPaths_[currentPolicyIndex]);
-    if(rlPolicy)
+    // Resolve relative policy paths against the project's policy/ directory
+    std::filesystem::path policyFile = policyPaths_[currentPolicyIndex];
+    if(policyFile.is_relative() && !std::filesystem::exists(policyFile))
+    {
+      auto candidate = std::filesystem::path(RL_POLICY_DIR) / policyFile;
+      if(std::filesystem::exists(candidate))
+      {
+        policyFile = candidate;
+      }
+    }
+    rlPolicy = std::make_unique<RLPolicyInterface>(policyFile.string());
+    if(!rlPolicy->isLoaded())
+    {
+      mc_rtc::log::error_and_throw("RL policy {} could not be loaded (looked in cwd and {})",
+                                   policyPaths_[currentPolicyIndex], RL_POLICY_DIR);
+    }
+    else
     {
       mc_rtc::log::success("RL policy loaded successfully");
       // Initialize observation vector with the correct size from the loaded policy
@@ -483,10 +499,6 @@ void RLKinovaBallBalancingMcController::configRL()
       mc_rtc::log::info("Initialized observation vector with size: {}", rlPolicy->getObservationSize());
       currentAction = Eigen::VectorXd::Zero(rlPolicy->getActionSize());
       mc_rtc::log::info("Initialized action vector with size: {}", rlPolicy->getActionSize());
-    }
-    else
-    {
-      mc_rtc::log::error_and_throw("RL policy creation failed - policy is null");
     }
   }
   catch(const std::exception & e)
