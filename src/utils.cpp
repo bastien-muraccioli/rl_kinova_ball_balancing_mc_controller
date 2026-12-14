@@ -80,7 +80,8 @@ Eigen::VectorXd utils::getCurrentObservation(mc_control::fsm::Controller & ctl_)
 
   switch(ctl.currentPolicyIndex)
   {
-    case 0:
+    case 0: // noCalibButWork
+    case 1: // feedforward_stiction_2026-12-07_iter15400 (Mathieu): same observation layout
     {
       for(int i = ctl.HISTORY_SIZE - 1; i > 0; --i)
       {
