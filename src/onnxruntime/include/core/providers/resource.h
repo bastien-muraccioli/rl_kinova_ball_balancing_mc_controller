@@ -3,11 +3,12 @@
 
 #pragma once
 
-enum ResourceOffset {
+enum ResourceOffset
+{
   cpu_resource_offset = 0,
   cuda_resource_offset = 10000,
   dml_resource_offset = 20000,
-  rocm_resource_offset = 30000,
+  migraphx_resource_offset = 30000,
   // offsets for other ort eps
   custom_ep_resource_offset = 10000000,
   // offsets for customized eps

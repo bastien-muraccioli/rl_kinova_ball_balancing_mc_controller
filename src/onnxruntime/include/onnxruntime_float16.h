@@ -3,16 +3,19 @@
 
 #pragma once
 
-#include <stdint.h>
 #include <cmath>
 #include <cstring>
 #include <limits>
+#include <stdint.h>
 
-namespace onnxruntime_float16 {
+namespace onnxruntime_float16
+{
 
-namespace detail {
+namespace detail
+{
 
-enum class endian {
+enum class endian
+{
 #if defined(_WIN32)
   little = 0,
   big = 1,
@@ -22,22 +25,22 @@ enum class endian {
   big = __ORDER_BIG_ENDIAN__,
   native = __BYTE_ORDER__,
 #else
-#error onnxruntime_float16::detail::endian is not implemented in this environment.
+#  error onnxruntime_float16::detail::endian is not implemented in this environment.
 #endif
 };
 
-static_assert(
-    endian::native == endian::little || endian::native == endian::big,
-    "Only little-endian or big-endian native byte orders are supported.");
+static_assert(endian::native == endian::little || endian::native == endian::big,
+              "Only little-endian or big-endian native byte orders are supported.");
 
-}  // namespace detail
+} // namespace detail
 
 /// <summary>
 /// Shared implementation between public and internal classes. CRTP pattern.
 /// </summary>
-template <class Derived>
-struct Float16Impl {
- protected:
+template<class Derived>
+struct Float16Impl
+{
+protected:
   /// <summary>
   /// Converts from float to uint16_t float16 representation
   /// </summary>
@@ -55,7 +58,8 @@ struct Float16Impl {
   /// Creates an instance that represents absolute value.
   /// </summary>
   /// <returns>Absolute value</returns>
-  uint16_t AbsImpl() const noexcept {
+  uint16_t AbsImpl() const noexcept
+  {
     return static_cast<uint16_t>(val & ~kSignMask);
   }
 
@@ -63,11 +67,12 @@ struct Float16Impl {
   /// Creates a new instance with the sign flipped.
   /// </summary>
   /// <returns>Flipped sign instance</returns>
-  uint16_t NegateImpl() const noexcept {
+  uint16_t NegateImpl() const noexcept
+  {
     return IsNaN() ? val : static_cast<uint16_t>(val ^ kSignMask);
   }
 
- public:
+public:
   // uint16_t special values
   static constexpr uint16_t kSignMask = 0x8000U;
   static constexpr uint16_t kBiasedExponentMask = 0x7C00U;
@@ -75,7 +80,8 @@ struct Float16Impl {
   static constexpr uint16_t kNegativeInfinityBits = 0xFC00U;
   static constexpr uint16_t kPositiveQNaNBits = 0x7E00U;
   static constexpr uint16_t kNegativeQNaNBits = 0xFE00U;
-  static constexpr uint16_t kMaxValueBits = 0x7BFFU;  // Largest normal number
+  static constexpr uint16_t kMaxValueBits = 0x7BFFU; // Largest normal number
+  static constexpr uint16_t kMinValueBits = 0xFBFFU; // Lowest normal number
   static constexpr uint16_t kOneBits = 0x3C00U;
   static constexpr uint16_t kMinusOneBits = 0xBC00U;
 
@@ -87,7 +93,8 @@ struct Float16Impl {
   /// Checks if the value is negative
   /// </summary>
   /// <returns>true if negative</returns>
-  bool IsNegative() const noexcept {
+  bool IsNegative() const noexcept
+  {
     return static_cast<int16_t>(val) < 0;
   }
 
@@ -95,7 +102,8 @@ struct Float16Impl {
   /// Tests if the value is NaN
   /// </summary>
   /// <returns>true if NaN</returns>
-  bool IsNaN() const noexcept {
+  bool IsNaN() const noexcept
+  {
     return AbsImpl() > kPositiveInfinityBits;
   }
 
@@ -103,7 +111,8 @@ struct Float16Impl {
   /// Tests if the value is finite
   /// </summary>
   /// <returns>true if finite</returns>
-  bool IsFinite() const noexcept {
+  bool IsFinite() const noexcept
+  {
     return AbsImpl() < kPositiveInfinityBits;
   }
 
@@ -111,7 +120,8 @@ struct Float16Impl {
   /// Tests if the value represents positive infinity.
   /// </summary>
   /// <returns>true if positive infinity</returns>
-  bool IsPositiveInfinity() const noexcept {
+  bool IsPositiveInfinity() const noexcept
+  {
     return val == kPositiveInfinityBits;
   }
 
@@ -119,7 +129,8 @@ struct Float16Impl {
   /// Tests if the value represents negative infinity
   /// </summary>
   /// <returns>true if negative infinity</returns>
-  bool IsNegativeInfinity() const noexcept {
+  bool IsNegativeInfinity() const noexcept
+  {
     return val == kNegativeInfinityBits;
   }
 
@@ -127,7 +138,8 @@ struct Float16Impl {
   /// Tests if the value is either positive or negative infinity.
   /// </summary>
   /// <returns>True if absolute value is infinity</returns>
-  bool IsInfinity() const noexcept {
+  bool IsInfinity() const noexcept
+  {
     return AbsImpl() == kPositiveInfinityBits;
   }
 
@@ -135,7 +147,8 @@ struct Float16Impl {
   /// Tests if the value is NaN or zero. Useful for comparisons.
   /// </summary>
   /// <returns>True if NaN or zero.</returns>
-  bool IsNaNOrZero() const noexcept {
+  bool IsNaNOrZero() const noexcept
+  {
     auto abs = AbsImpl();
     return (abs == 0 || abs > kPositiveInfinityBits);
   }
@@ -144,35 +157,43 @@ struct Float16Impl {
   /// Tests if the value is normal (not zero, subnormal, infinite, or NaN).
   /// </summary>
   /// <returns>True if so</returns>
-  bool IsNormal() const noexcept {
+  bool IsNormal() const noexcept
+  {
     auto abs = AbsImpl();
-    return (abs < kPositiveInfinityBits)           // is finite
-           && (abs != 0)                           // is not zero
-           && ((abs & kBiasedExponentMask) != 0);  // is not subnormal (has a non-zero exponent)
+    return (abs < kPositiveInfinityBits) // is finite
+           && (abs != 0) // is not zero
+           && ((abs & kBiasedExponentMask) != 0); // is not subnormal (has a non-zero exponent)
   }
 
   /// <summary>
   /// Tests if the value is subnormal (denormal).
   /// </summary>
   /// <returns>True if so</returns>
-  bool IsSubnormal() const noexcept {
+  bool IsSubnormal() const noexcept
+  {
     auto abs = AbsImpl();
-    return (abs < kPositiveInfinityBits)           // is finite
-           && (abs != 0)                           // is not zero
-           && ((abs & kBiasedExponentMask) == 0);  // is subnormal (has a zero exponent)
+    return (abs < kPositiveInfinityBits) // is finite
+           && (abs != 0) // is not zero
+           && ((abs & kBiasedExponentMask) == 0); // is subnormal (has a zero exponent)
   }
 
   /// <summary>
   /// Creates an instance that represents absolute value.
   /// </summary>
   /// <returns>Absolute value</returns>
-  Derived Abs() const noexcept { return Derived::FromBits(AbsImpl()); }
+  Derived Abs() const noexcept
+  {
+    return Derived::FromBits(AbsImpl());
+  }
 
   /// <summary>
   /// Creates a new instance with the sign flipped.
   /// </summary>
   /// <returns>Flipped sign instance</returns>
-  Derived Negate() const noexcept { return Derived::FromBits(NegateImpl()); }
+  Derived Negate() const noexcept
+  {
+    return Derived::FromBits(NegateImpl());
+  }
 
   /// <summary>
   /// IEEE defines that positive and negative zero are equal, this gives us a quick equality check
@@ -182,28 +203,37 @@ struct Float16Impl {
   /// <param name="lhs">first value</param>
   /// <param name="rhs">second value</param>
   /// <returns>True if both arguments represent zero</returns>
-  static bool AreZero(const Float16Impl& lhs, const Float16Impl& rhs) noexcept {
+  static bool AreZero(const Float16Impl & lhs, const Float16Impl & rhs) noexcept
+  {
     return static_cast<uint16_t>((lhs.val | rhs.val) & ~kSignMask) == 0;
   }
 
-  bool operator==(const Float16Impl& rhs) const noexcept {
-    if (IsNaN() || rhs.IsNaN()) {
+  bool operator==(const Float16Impl & rhs) const noexcept
+  {
+    if(IsNaN() || rhs.IsNaN())
+    {
       // IEEE defines that NaN is not equal to anything, including itself.
       return false;
     }
     return val == rhs.val;
   }
 
-  bool operator!=(const Float16Impl& rhs) const noexcept { return !(*this == rhs); }
+  bool operator!=(const Float16Impl & rhs) const noexcept
+  {
+    return !(*this == rhs);
+  }
 
-  bool operator<(const Float16Impl& rhs) const noexcept {
-    if (IsNaN() || rhs.IsNaN()) {
+  bool operator<(const Float16Impl & rhs) const noexcept
+  {
+    if(IsNaN() || rhs.IsNaN())
+    {
       // IEEE defines that NaN is unordered with respect to everything, including itself.
       return false;
     }
 
     const bool left_is_negative = IsNegative();
-    if (left_is_negative != rhs.IsNegative()) {
+    if(left_is_negative != rhs.IsNegative())
+    {
       // When the signs of left and right differ, we know that left is less than right if it is
       // the negative value. The exception to this is if both values are zero, in which case IEEE
       // says they should be equal, even if the signs differ.
@@ -235,15 +265,18 @@ struct Float16Impl {
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-namespace detail {
-union float32_bits {
+namespace detail
+{
+union float32_bits
+{
   unsigned int u;
   float f;
 };
-}  // namespace detail
+} // namespace detail
 
-template <class Derived>
-inline constexpr uint16_t Float16Impl<Derived>::ToUint16Impl(float v) noexcept {
+template<class Derived>
+inline constexpr uint16_t Float16Impl<Derived>::ToUint16Impl(float v) noexcept
+{
   detail::float32_bits f{};
   f.f = v;
 
@@ -261,10 +294,14 @@ inline constexpr uint16_t Float16Impl<Derived>::ToUint16Impl(float v) noexcept {
   // 0x80000000. Important if you want fast straight SSE2 code
   // (since there's no unsigned PCMPGTD).
 
-  if (f.u >= f16max.u) {                         // result is Inf or NaN (all exponent bits set)
-    val = (f.u > f32infty.u) ? 0x7e00 : 0x7c00;  // NaN->qNaN and Inf->Inf
-  } else {                                       // (De)normalized number or zero
-    if (f.u < (113 << 23)) {                     // resulting FP16 is subnormal or zero
+  if(f.u >= f16max.u)
+  { // result is Inf or NaN (all exponent bits set)
+    val = (f.u > f32infty.u) ? 0x7e00 : 0x7c00; // NaN->qNaN and Inf->Inf
+  }
+  else
+  { // (De)normalized number or zero
+    if(f.u < (113 << 23))
+    { // resulting FP16 is subnormal or zero
       // use a magic value to align our 10 mantissa bits at the bottom of
       // the float. as long as FP addition is round-to-nearest-even this
       // just works.
@@ -272,8 +309,10 @@ inline constexpr uint16_t Float16Impl<Derived>::ToUint16Impl(float v) noexcept {
 
       // and one integer subtract of the bias later, we have our final float!
       val = static_cast<uint16_t>(f.u - denorm_magic.u);
-    } else {
-      unsigned int mant_odd = (f.u >> 13) & 1;  // resulting mantissa is odd
+    }
+    else
+    {
+      unsigned int mant_odd = (f.u >> 13) & 1; // resulting mantissa is odd
 
       // update exponent, rounding bias part 1
       // Equivalent to `f.u += ((unsigned int)(15 - 127) << 23) + 0xfff`, but
@@ -290,41 +329,47 @@ inline constexpr uint16_t Float16Impl<Derived>::ToUint16Impl(float v) noexcept {
   return val;
 }
 
-template <class Derived>
-inline float Float16Impl<Derived>::ToFloatImpl() const noexcept {
+template<class Derived>
+inline float Float16Impl<Derived>::ToFloatImpl() const noexcept
+{
   constexpr detail::float32_bits magic = {113 << 23};
-  constexpr unsigned int shifted_exp = 0x7c00 << 13;  // exponent mask after shift
+  constexpr unsigned int shifted_exp = 0x7c00 << 13; // exponent mask after shift
   detail::float32_bits o{};
 
-  o.u = (val & 0x7fff) << 13;            // exponent/mantissa bits
-  unsigned int exp = shifted_exp & o.u;  // just the exponent
-  o.u += (127 - 15) << 23;               // exponent adjust
+  o.u = (val & 0x7fff) << 13; // exponent/mantissa bits
+  unsigned int exp = shifted_exp & o.u; // just the exponent
+  o.u += (127 - 15) << 23; // exponent adjust
 
   // handle exponent special cases
-  if (exp == shifted_exp) {   // Inf/NaN?
-    o.u += (128 - 16) << 23;  // extra exp adjust
-  } else if (exp == 0) {      // Zero/Denormal?
-    o.u += 1 << 23;           // extra exp adjust
-    o.f -= magic.f;           // re-normalize
+  if(exp == shifted_exp)
+  { // Inf/NaN?
+    o.u += (128 - 16) << 23; // extra exp adjust
+  }
+  else if(exp == 0)
+  { // Zero/Denormal?
+    o.u += 1 << 23; // extra exp adjust
+    o.f -= magic.f; // re-normalize
   }
 
   // Attempt to workaround the Internal Compiler Error on ARM64
   // for bitwise | operator, including std::bitset
-#if (defined _MSC_VER) && (defined _M_ARM || defined _M_ARM64 || defined _M_ARM64EC)
-  if (IsNegative()) {
+#if(defined _MSC_VER) && (defined _M_ARM || defined _M_ARM64 || defined _M_ARM64EC)
+  if(IsNegative())
+  {
     return -o.f;
   }
 #else
   // original code:
-  o.u |= (val & 0x8000U) << 16U;  // sign bit
+  o.u |= (val & 0x8000U) << 16U; // sign bit
 #endif
   return o.f;
 }
 
 /// Shared implementation between public and internal classes. CRTP pattern.
-template <class Derived>
-struct BFloat16Impl {
- protected:
+template<class Derived>
+struct BFloat16Impl
+{
+protected:
   /// <summary>
   /// Converts from float to uint16_t float16 representation
   /// </summary>
@@ -342,7 +387,8 @@ struct BFloat16Impl {
   /// Creates an instance that represents absolute value.
   /// </summary>
   /// <returns>Absolute value</returns>
-  uint16_t AbsImpl() const noexcept {
+  uint16_t AbsImpl() const noexcept
+  {
     return static_cast<uint16_t>(val & ~kSignMask);
   }
 
@@ -350,11 +396,12 @@ struct BFloat16Impl {
   /// Creates a new instance with the sign flipped.
   /// </summary>
   /// <returns>Flipped sign instance</returns>
-  uint16_t NegateImpl() const noexcept {
+  uint16_t NegateImpl() const noexcept
+  {
     return IsNaN() ? val : static_cast<uint16_t>(val ^ kSignMask);
   }
 
- public:
+public:
   // uint16_t special values
   static constexpr uint16_t kSignMask = 0x8000U;
   static constexpr uint16_t kBiasedExponentMask = 0x7F80U;
@@ -363,6 +410,7 @@ struct BFloat16Impl {
   static constexpr uint16_t kPositiveQNaNBits = 0x7FC1U;
   static constexpr uint16_t kNegativeQNaNBits = 0xFFC1U;
   static constexpr uint16_t kMaxValueBits = 0x7F7FU;
+  static constexpr uint16_t kMinValueBits = 0xFF7FU;
   static constexpr uint16_t kRoundToNearest = 0x7FFFU;
   static constexpr uint16_t kOneBits = 0x3F80U;
   static constexpr uint16_t kMinusOneBits = 0xBF80U;
@@ -375,7 +423,8 @@ struct BFloat16Impl {
   /// Checks if the value is negative
   /// </summary>
   /// <returns>true if negative</returns>
-  bool IsNegative() const noexcept {
+  bool IsNegative() const noexcept
+  {
     return static_cast<int16_t>(val) < 0;
   }
 
@@ -383,7 +432,8 @@ struct BFloat16Impl {
   /// Tests if the value is NaN
   /// </summary>
   /// <returns>true if NaN</returns>
-  bool IsNaN() const noexcept {
+  bool IsNaN() const noexcept
+  {
     return AbsImpl() > kPositiveInfinityBits;
   }
 
@@ -391,7 +441,8 @@ struct BFloat16Impl {
   /// Tests if the value is finite
   /// </summary>
   /// <returns>true if finite</returns>
-  bool IsFinite() const noexcept {
+  bool IsFinite() const noexcept
+  {
     return AbsImpl() < kPositiveInfinityBits;
   }
 
@@ -399,7 +450,8 @@ struct BFloat16Impl {
   /// Tests if the value represents positive infinity.
   /// </summary>
   /// <returns>true if positive infinity</returns>
-  bool IsPositiveInfinity() const noexcept {
+  bool IsPositiveInfinity() const noexcept
+  {
     return val == kPositiveInfinityBits;
   }
 
@@ -407,7 +459,8 @@ struct BFloat16Impl {
   /// Tests if the value represents negative infinity
   /// </summary>
   /// <returns>true if negative infinity</returns>
-  bool IsNegativeInfinity() const noexcept {
+  bool IsNegativeInfinity() const noexcept
+  {
     return val == kNegativeInfinityBits;
   }
 
@@ -415,7 +468,8 @@ struct BFloat16Impl {
   /// Tests if the value is either positive or negative infinity.
   /// </summary>
   /// <returns>True if absolute value is infinity</returns>
-  bool IsInfinity() const noexcept {
+  bool IsInfinity() const noexcept
+  {
     return AbsImpl() == kPositiveInfinityBits;
   }
 
@@ -423,7 +477,8 @@ struct BFloat16Impl {
   /// Tests if the value is NaN or zero. Useful for comparisons.
   /// </summary>
   /// <returns>True if NaN or zero.</returns>
-  bool IsNaNOrZero() const noexcept {
+  bool IsNaNOrZero() const noexcept
+  {
     auto abs = AbsImpl();
     return (abs == 0 || abs > kPositiveInfinityBits);
   }
@@ -432,35 +487,43 @@ struct BFloat16Impl {
   /// Tests if the value is normal (not zero, subnormal, infinite, or NaN).
   /// </summary>
   /// <returns>True if so</returns>
-  bool IsNormal() const noexcept {
+  bool IsNormal() const noexcept
+  {
     auto abs = AbsImpl();
-    return (abs < kPositiveInfinityBits)           // is finite
-           && (abs != 0)                           // is not zero
-           && ((abs & kBiasedExponentMask) != 0);  // is not subnormal (has a non-zero exponent)
+    return (abs < kPositiveInfinityBits) // is finite
+           && (abs != 0) // is not zero
+           && ((abs & kBiasedExponentMask) != 0); // is not subnormal (has a non-zero exponent)
   }
 
   /// <summary>
   /// Tests if the value is subnormal (denormal).
   /// </summary>
   /// <returns>True if so</returns>
-  bool IsSubnormal() const noexcept {
+  bool IsSubnormal() const noexcept
+  {
     auto abs = AbsImpl();
-    return (abs < kPositiveInfinityBits)           // is finite
-           && (abs != 0)                           // is not zero
-           && ((abs & kBiasedExponentMask) == 0);  // is subnormal (has a zero exponent)
+    return (abs < kPositiveInfinityBits) // is finite
+           && (abs != 0) // is not zero
+           && ((abs & kBiasedExponentMask) == 0); // is subnormal (has a zero exponent)
   }
 
   /// <summary>
   /// Creates an instance that represents absolute value.
   /// </summary>
   /// <returns>Absolute value</returns>
-  Derived Abs() const noexcept { return Derived::FromBits(AbsImpl()); }
+  Derived Abs() const noexcept
+  {
+    return Derived::FromBits(AbsImpl());
+  }
 
   /// <summary>
   /// Creates a new instance with the sign flipped.
   /// </summary>
   /// <returns>Flipped sign instance</returns>
-  Derived Negate() const noexcept { return Derived::FromBits(NegateImpl()); }
+  Derived Negate() const noexcept
+  {
+    return Derived::FromBits(NegateImpl());
+  }
 
   /// <summary>
   /// IEEE defines that positive and negative zero are equal, this gives us a quick equality check
@@ -470,7 +533,8 @@ struct BFloat16Impl {
   /// <param name="lhs">first value</param>
   /// <param name="rhs">second value</param>
   /// <returns>True if both arguments represent zero</returns>
-  static bool AreZero(const BFloat16Impl& lhs, const BFloat16Impl& rhs) noexcept {
+  static bool AreZero(const BFloat16Impl & lhs, const BFloat16Impl & rhs) noexcept
+  {
     // IEEE defines that positive and negative zero are equal, this gives us a quick equality check
     // for two values by or'ing the private bits together and stripping the sign. They are both zero,
     // and therefore equivalent, if the resulting value is still zero.
@@ -478,28 +542,38 @@ struct BFloat16Impl {
   }
 };
 
-template <class Derived>
-inline uint16_t BFloat16Impl<Derived>::ToUint16Impl(float v) noexcept {
+template<class Derived>
+inline uint16_t BFloat16Impl<Derived>::ToUint16Impl(float v) noexcept
+{
   uint16_t result;
-  if (std::isnan(v)) {
+  if(std::isnan(v))
+  {
     result = kPositiveQNaNBits;
-  } else {
-    auto get_msb_half = [](float fl) {
+  }
+  else
+  {
+    auto get_msb_half = [](float fl)
+    {
       uint16_t result;
 #ifdef __cpp_if_constexpr
-      if constexpr (detail::endian::native == detail::endian::little) {
+      if constexpr(detail::endian::native == detail::endian::little)
+      {
 #else
-      if (detail::endian::native == detail::endian::little) {
+      if(detail::endian::native == detail::endian::little)
+      {
 #endif
-        std::memcpy(&result, reinterpret_cast<char*>(&fl) + sizeof(uint16_t), sizeof(uint16_t));
-      } else {
+        std::memcpy(&result, reinterpret_cast<char *>(&fl) + sizeof(uint16_t), sizeof(uint16_t));
+      }
+      else
+      {
         std::memcpy(&result, &fl, sizeof(uint16_t));
       }
       return result;
     };
 
     uint16_t upper_bits = get_msb_half(v);
-    union {
+    union
+    {
       uint32_t U32;
       float F32;
     };
@@ -510,26 +584,32 @@ inline uint16_t BFloat16Impl<Derived>::ToUint16Impl(float v) noexcept {
   return result;
 }
 
-template <class Derived>
-inline float BFloat16Impl<Derived>::ToFloatImpl() const noexcept {
-  if (IsNaN()) {
+template<class Derived>
+inline float BFloat16Impl<Derived>::ToFloatImpl() const noexcept
+{
+  if(IsNaN())
+  {
     return std::numeric_limits<float>::quiet_NaN();
   }
   float result;
-  char* const first = reinterpret_cast<char*>(&result);
-  char* const second = first + sizeof(uint16_t);
+  char * const first = reinterpret_cast<char *>(&result);
+  char * const second = first + sizeof(uint16_t);
 #ifdef __cpp_if_constexpr
-  if constexpr (detail::endian::native == detail::endian::little) {
+  if constexpr(detail::endian::native == detail::endian::little)
+  {
 #else
-  if (detail::endian::native == detail::endian::little) {
+  if(detail::endian::native == detail::endian::little)
+  {
 #endif
     std::memset(first, 0, sizeof(uint16_t));
     std::memcpy(second, &val, sizeof(uint16_t));
-  } else {
+  }
+  else
+  {
     std::memcpy(first, &val, sizeof(uint16_t));
     std::memset(second, 0, sizeof(uint16_t));
   }
   return result;
 }
 
-}  // namespace onnxruntime_float16
+} // namespace onnxruntime_float16
